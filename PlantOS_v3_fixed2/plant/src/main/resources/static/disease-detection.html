@@ -57,7 +57,7 @@
 .dd-notice code { font-family: var(--kd-mono); font-size: 12px; background: #fffbeb; border: 1px solid #fde68a; padding: 2px 6px; border-radius: 6px; }
 
 .dd-result { margin-top: 16px; display: flex; flex-direction: column; gap: 16px; }
-.dd-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.dd-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .dd-stat { background: var(--kd-surface-2); border: 1px solid var(--kd-border); border-radius: 12px; padding: 12px 14px; min-width: 0; }
 .dd-stat-label { font-size: 11px; font-weight: 600; color: var(--kd-muted); text-transform: uppercase; letter-spacing: .05em; }
 .dd-stat-val { margin-top: 6px; font-size: 16px; font-weight: 700; color: var(--kd-green-900); word-break: break-word; }
@@ -72,6 +72,10 @@
 .dd-section p { margin: 0; font-size: 13.5px; line-height: 1.6; color: #3d5143; }
 .dd-section ul { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.7; color: #3d5143; }
 .dd-none { font-size: 13px; color: var(--kd-muted); font-style: italic; }
+.dd-stat-sub { margin-top: 4px; font-size: 12.5px; color: #4a5e4f; }
+.dd-stat-raw { margin-top: 6px; font-family: var(--kd-mono); font-size: 11px; color: var(--kd-muted); word-break: break-all; }
+.dd-model-note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--kd-muted); background: var(--kd-surface-2); border: 1px solid var(--kd-border); border-radius: 10px; padding: 10px 14px; }
+.dd-model-note .kd-icon { width: 16px; height: 16px; margin-top: 1px; flex-shrink: 0; }
 
 @media (max-width: 1100px) {
   .dd-grid { grid-template-columns: 1fr; }
@@ -167,6 +171,7 @@
   var state = 'empty';    // empty | ready | analyzing | result | error
   var result = null;      // last result from the API (never generated here)
   var errorCode = null;   // 'unavailable' | 'failed' | 'bad-response'
+  var errorDetail = '';   // message from the server, shown as-is
   var controller = null;
 
   var $ = function (id) { return document.getElementById(id); };
@@ -223,6 +228,7 @@
       if (mine !== controller || (err && err.name === 'AbortError')) return;
       (err && err.code === 'unavailable' ? console.info : console.error)('Disease detection:', err && err.message);
       errorCode = err && err.code ? err.code : 'failed';
+      errorDetail = err && err.detail ? err.detail : '';
       state = 'error';
     }).then(function () {
       if (mine !== controller) return;
@@ -245,10 +251,11 @@
     if (state === 'error') {
       if (errorCode === 'unavailable') {
         area.innerHTML = '<div class="dd-notice">' + KD.icon('plug') + '<strong>' + esc(t('errUnavailable')) + '</strong>' +
-          '<div>' + esc(t('errUnavailableHint')).replace('POST /api/disease/detect', '<code>POST /api/disease/detect</code>') + '</div></div>';
+          '<div>' + esc(t('errUnavailableHint')) + ' <code>' + esc(KDDisease.BASE) + '</code></div></div>';
       } else {
         area.innerHTML = '<div class="dd-notice">' + KD.icon('alert') + '<strong>' +
-          esc(t(errorCode === 'bad-response' ? 'errBadResponse' : 'errFailed')) + '</strong></div>';
+          esc(t(errorCode === 'bad-response' ? 'errBadResponse' : 'errFailed')) + '</strong>' +
+          (errorDetail ? '<div><code>' + esc(errorDetail) + '</code></div>' : '') + '</div>';
       }
       return;
     }
@@ -257,22 +264,27 @@
       return;
     }
     var r = result;
-    var pct = Math.round(r.confidence * 100);
-    area.innerHTML =
-      '<div class="dd-result">' +
-        '<div class="dd-summary">' +
-          '<div class="dd-stat"><div class="dd-stat-label">' + esc(t('lblDisease')) + '</div><div class="dd-stat-val">' + esc(r.disease) + '</div></div>' +
-          '<div class="dd-stat"><div class="dd-stat-label">' + esc(t('lblConfidence')) + '</div><div class="dd-stat-val">' + pct + '%</div>' +
-            '<div class="dd-conf-bar"><div style="width:' + pct + '%"></div></div></div>' +
-          '<div class="dd-stat"><div class="dd-stat-label">' + esc(t('lblHealth')) + '</div><div class="dd-stat-val">' +
-            '<span class="dd-badge ' + r.status + '">' + esc(t(r.status)) + '</span></div></div>' +
-        '</div>' +
-        '<div class="dd-section"><h3>' + KD.icon('info') + esc(t('lblDescription')) + '</h3>' +
-          (r.description ? '<p>' + esc(r.description) + '</p>' : '<div class="dd-none">' + esc(t('noneListed')) + '</div>') + '</div>' +
-        '<div class="dd-section"><h3>' + KD.icon('search') + esc(t('lblSymptoms')) + '</h3>' + list(r.symptoms) + '</div>' +
-        '<div class="dd-section"><h3>' + KD.icon('pill') + esc(t('lblTreatment')) + '</h3>' + list(r.treatment) + '</div>' +
-        '<div class="dd-section"><h3>' + KD.icon('shield') + esc(t('lblPrevention')) + '</h3>' + list(r.prevention) + '</div>' +
-      '</div>';
+    var html = '<div class="dd-result"><div class="dd-summary">' +
+      '<div class="dd-stat"><div class="dd-stat-label">' + esc(t('lblDisease')) + '</div>' +
+        '<div class="dd-stat-val">' + esc(r.healthy ? t('noDisease') : r.disease) + '</div>' +
+        (r.crop ? '<div class="dd-stat-sub">' + esc(t('lblCrop')) + ': ' + esc(r.crop) + '</div>' : '') +
+        '<div class="dd-stat-raw" title="' + esc(t('modelLabel')) + '">' + esc(r.label) + '</div></div>';
+    if (r.confidence != null) {
+      var pct = Math.round(r.confidence * 100);
+      html += '<div class="dd-stat"><div class="dd-stat-label">' + esc(t('lblConfidence')) + '</div><div class="dd-stat-val">' + pct + '%</div>' +
+        '<div class="dd-conf-bar"><div style="width:' + pct + '%"></div></div></div>';
+    }
+    html += '<div class="dd-stat"><div class="dd-stat-label">' + esc(t('lblHealth')) + '</div><div class="dd-stat-val">' +
+      '<span class="dd-badge ' + r.status + '">' + esc(t(r.status)) + '</span></div></div></div>';
+
+    // Only what the server returned; the current model sends just the label and confidence
+    var sections = '';
+    if (r.description) sections += '<div class="dd-section"><h3>' + KD.icon('info') + esc(t('lblDescription')) + '</h3><p>' + esc(r.description) + '</p></div>';
+    if (r.symptoms.length) sections += '<div class="dd-section"><h3>' + KD.icon('search') + esc(t('lblSymptoms')) + '</h3>' + list(r.symptoms) + '</div>';
+    if (r.treatment.length) sections += '<div class="dd-section"><h3>' + KD.icon('pill') + esc(t('lblTreatment')) + '</h3>' + list(r.treatment) + '</div>';
+    if (r.prevention.length) sections += '<div class="dd-section"><h3>' + KD.icon('shield') + esc(t('lblPrevention')) + '</h3>' + list(r.prevention) + '</div>';
+    html += sections || '<div class="dd-model-note">' + KD.icon('info') + '<span>' + esc(t('modelOnlyNote')) + '</span></div>';
+    area.innerHTML = html + '</div>';
   }
 
   function render() {
