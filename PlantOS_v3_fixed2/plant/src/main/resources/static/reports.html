@@ -4,8 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
   <title>Data Reports - Krishi Drishti</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="icon" type="image/png" href="logo-transparent.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/kd-common.css">
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <style>
     /* ═══════════════════════════════════════════════
@@ -96,133 +98,6 @@
     a { text-decoration: none; color: inherit; }
 
     /* ═══════════════════════════════════════════════
-       SIDEBAR
-    ═══════════════════════════════════════════════ */
-    .sidebar {
-      width: var(--sidebar-w);
-      background: var(--clr-surface);
-      border-right: 1px solid var(--clr-border);
-      display: flex;
-      flex-direction: column;
-      position: fixed;
-      top: 0; left: 0;
-      height: 100vh;
-      z-index: 100;
-      overflow-y: auto;
-      overflow-x: hidden;
-      transition: transform .25s cubic-bezier(.4,0,.2,1), box-shadow .25s ease;
-    }
-
-    .sidebar::-webkit-scrollbar { width: 4px; }
-    .sidebar::-webkit-scrollbar-thumb { background: var(--clr-border-2); border-radius: 4px; }
-
-    /* Sidebar overlay (mobile) */
-    .nav-overlay {
-      position: fixed; inset: 0;
-      background: rgba(28,43,26,.45);
-      backdrop-filter: blur(2px);
-      opacity: 0; visibility: hidden;
-      transition: opacity .25s ease, visibility .25s ease;
-      z-index: 99;
-    }
-
-    /* Logo area */
-    .logo {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: var(--sp-5) var(--sp-4) var(--sp-4);
-      border-bottom: 1px solid var(--clr-border);
-      min-height: 68px;
-    }
-
-    .brand-logo {
-      display: block;
-      width: 100%;
-      max-width: 200px;
-      height: auto;
-      object-fit: contain;
-    }
-
-    /* Nav sections */
-    .nav-section { padding: var(--sp-5) var(--sp-3) var(--sp-2); }
-
-    .nav-label {
-      font-size: 10px;
-      font-weight: 700;
-      color: var(--clr-muted);
-      letter-spacing: .1em;
-      text-transform: uppercase;
-      padding: 0 var(--sp-2);
-      margin-bottom: var(--sp-2);
-    }
-
-    .nav-item {
-      display: flex;
-      align-items: center;
-      gap: var(--sp-2);
-      padding: var(--sp-2) var(--sp-3);
-      border-radius: var(--r-md);
-      font-size: 13.5px;
-      font-weight: 500;
-      color: var(--clr-text-2);
-      cursor: pointer;
-      transition: background .15s, color .15s;
-      margin-bottom: 2px;
-    }
-
-    .nav-item:hover { background: var(--clr-surface-2); color: var(--clr-text); }
-
-    .nav-item.active {
-      background: var(--clr-green-lt);
-      color: var(--clr-green-dk);
-      font-weight: 600;
-    }
-
-    .nav-item.active .nav-icon { color: var(--clr-green); }
-
-    .nav-icon {
-      font-size: 15px;
-      width: 20px;
-      text-align: center;
-      flex-shrink: 0;
-    }
-
-    /* Sidebar footer */
-    .sidebar-footer {
-      margin-top: auto;
-      padding: var(--sp-4);
-      border-top: 1px solid var(--clr-border);
-    }
-
-    .device-chip {
-      display: flex;
-      align-items: center;
-      gap: var(--sp-2);
-      padding: var(--sp-2) var(--sp-3);
-      background: var(--clr-surface-2);
-      border-radius: var(--r-md);
-      border: 1px solid var(--clr-border);
-    }
-
-    .device-dot {
-      width: 8px; height: 8px;
-      background: var(--clr-green-md);
-      border-radius: 50%;
-      box-shadow: 0 0 0 3px rgba(76,175,80,.2);
-      flex-shrink: 0;
-      animation: pulse-dot 2.5s ease-in-out infinite;
-    }
-
-    @keyframes pulse-dot {
-      0%, 100% { box-shadow: 0 0 0 3px rgba(76,175,80,.2); }
-      50%       { box-shadow: 0 0 0 5px rgba(76,175,80,.1); }
-    }
-
-    .device-name  { font-size: 12px; font-weight: 600; color: var(--clr-text); }
-    .device-status{ font-size: 11px; color: var(--clr-green); font-weight: 500; margin-top: 1px; }
-
-    /* ═══════════════════════════════════════════════
        MAIN LAYOUT
     ═══════════════════════════════════════════════ */
     .main {
@@ -293,8 +168,8 @@
     .topbar {
       background: var(--clr-surface);
       border-bottom: 1px solid var(--clr-border);
-      padding: 0 var(--sp-6);
-      height: var(--topbar-h);
+      padding: 10px var(--sp-6);
+      min-height: var(--topbar-h);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -310,6 +185,7 @@
     }
 
     .topbar-title h2 {
+      color: var(--kd-green-900);
       font-size: 17px;
       font-weight: 700;
       letter-spacing: -.3px;
@@ -662,20 +538,6 @@
        Sidebar slides off-canvas → hamburger menu
     ═══════════════════════════════════════════════ */
     @media (max-width: 960px) {
-      .sidebar {
-        transform: translateX(-100%);
-      }
-
-      body.nav-open .sidebar {
-        transform: translateX(0);
-        box-shadow: var(--shadow-lg);
-      }
-
-      body.nav-open .nav-overlay {
-        opacity: 1;
-        visibility: visible;
-      }
-
       .main        { margin-left: 0; }
       .mobile-nav  { display: flex; }
 
@@ -801,31 +663,8 @@
 </head>
 <body>
 
-<aside class="sidebar">
-  <div class="logo">
-    <img class="brand-logo" src="logo-transparent.png" alt="Krishi Drishti logo">
-  </div>
-  <div class="nav-section">
-    <div class="nav-label" id="navLabelMain">Main</div>
-    <a class="nav-item" href="index.html" onclick="closeSidebar()"><span class="nav-icon">&#9783;</span> <span id="txtDashboard">Dashboard</span></a>
-    <a class="nav-item active" href="javascript:void(0)" onclick="closeSidebar()"><span class="nav-icon">&#128200;</span> <span id="txtReports">Reports</span></a>
-    <a class="nav-item" href="#" onclick="closeSidebar()"><span class="nav-icon">&#128276;</span> <span id="txtAlerts">Alerts</span></a>
-  </div>
-  <div class="nav-section">
-    <div class="nav-label" id="navLabelSettings">Settings</div>
-    <a class="nav-item" href="#" onclick="closeSidebar()"><span class="nav-icon">&#9881;</span> <span id="txtConfig">Config</span></a>
-    <a class="nav-item" href="#" onclick="closeSidebar()"><span class="nav-icon">&#128268;</span> <span id="txtDevice">Device</span></a>
-  </div>
-  <div class="sidebar-footer">
-    <div class="device-chip">
-      <div class="device-dot"></div>
-      <div>
-        <div class="device-name">ESP32-AGRO</div>
-        <div class="device-status" id="connStatus">&#8226; <span id="txtOnline">Online</span></div>
-      </div>
-    </div>
-  </div>
-</aside>
+<aside id="kdSidebar" class="kd-sidebar"></aside>
+<script src="assets/kd-common.js"></script>
 
 <div class="nav-overlay" onclick="closeSidebar()"></div>
 
@@ -840,13 +679,14 @@
         <option value="ne">ने</option>
       </select>
       <button class="hamburger-btn" type="button" onclick="toggleSidebar()" aria-label="Toggle navigation">
-        <span>&#9776;</span>
+        <span data-kd-icon="menu"></span>
       </button>
     </div>
   </div>
 
   <div class="topbar">
     <div class="topbar-title">
+      <a class="kd-back" href="index.html"><span data-kd-icon="arrow-left"></span><span data-kd-t="backHome">Home</span></a>
       <h2 id="reportsTitle">Data Reports</h2>
       <p id="reportsSub">View historical sensor data &amp; analytics</p>
     </div>
@@ -1086,13 +926,7 @@
 
     document.getElementById('reportsTitle').textContent = dict.reportsTitle;
     document.getElementById('reportsSub').textContent = dict.reportsSub;
-    document.getElementById('navLabelMain').textContent = dict.mainLabel;
-    document.getElementById('txtDashboard').textContent = dict.dashboardNav;
-    document.getElementById('txtReports').textContent = dict.reportsNav;
-    document.getElementById('txtAlerts').textContent = dict.alertsNav;
-    document.getElementById('navLabelSettings').textContent = dict.settingsLabel;
-    document.getElementById('txtConfig').textContent = dict.configNav;
-    document.getElementById('txtDevice').textContent = dict.deviceNav;
+    KD.refresh();
 
     document.getElementById('lblPeriodSelection').textContent = dict.periodSelection;
     document.getElementById('lblChoosePeriod').textContent = dict.choosePeriod;
