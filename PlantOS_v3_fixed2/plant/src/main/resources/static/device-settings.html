@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Device Settings - Krishi Drishti</title>
+<link rel="icon" type="image/png" href="logo-transparent.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/kd-common.css">
+<style>
+.dev-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.cfg-head { display: flex; align-items: center; gap: 12px; }
+.cfg-head-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--kd-green-50); color: var(--kd-green-700); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.dev-name { font-size: 12px; color: var(--kd-muted); font-family: var(--kd-mono); }
+.kv { margin-top: 14px; display: flex; flex-direction: column; }
+.kv-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--kd-border); font-size: 13.5px; }
+.kv-row:first-child { border-top: 0; }
+.kv-key { color: var(--kd-muted); }
+.kv-val { font-family: var(--kd-mono); font-weight: 600; color: var(--kd-text); text-align: right; }
+.pins { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: 13.5px; }
+.pins th { text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--kd-muted); padding: 0 0 8px; }
+.pins th:last-child, .pins td:last-child { text-align: right; }
+.pins td { padding: 10px 0; border-top: 1px solid var(--kd-border); color: var(--kd-text); }
+.pins td:last-child { font-family: var(--kd-mono); font-weight: 600; color: var(--kd-green-800); }
+.cfg-note { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--kd-muted); }
+.cfg-note .kd-icon { width: 16px; height: 16px; margin-top: 1px; }
+@media (max-width: 1000px) { .dev-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body class="kd-page">
+
+<aside id="kdSidebar" class="kd-sidebar"></aside>
+<script src="assets/kd-common.js"></script>
+<div class="nav-overlay" onclick="KD.closeNav()"></div>
+
+<div class="main">
+  <div id="kdMobileNav"></div>
+
+  <header class="kd-topbar">
+    <div>
+      <a class="kd-back" href="index.html"><span data-kd-icon="arrow-left"></span><span data-kd-t="backHome">Home</span></a>
+      <h1 data-kd-t="navDevice">Device Settings</h1>
+      <p data-kd-t="devSub">ESP32 status and wiring (read-only)</p>
+    </div>
+    <div class="kd-topbar-right">
+      <select class="kd-lang" data-kd-lang data-kd-aria="language" onchange="KD.setLang(this.value)">
+        <option value="en">English</option>
+        <option value="ne">नेपाली</option>
+      </select>
+    </div>
+  </header>
+
+  <main class="kd-content">
+    <div class="dev-grid">
+      <section class="kd-card">
+        <div class="cfg-head"><div class="cfg-head-icon"><span data-kd-icon="cpu"></span></div>
+          <div><h2 class="kd-card-title" data-kd-t="deviceStatus">Device status</h2><div class="dev-name">ESP32-AGRO</div></div></div>
+        <div class="kv">
+          <div class="kv-row"><span class="kv-key" data-kd-t="connection">Connection</span>
+            <span class="kd-status-pill" id="pageConn"><span class="dot"></span><span id="pageConnText">Online</span></span></div>
+          <div class="kv-row"><span class="kv-key" data-kd-t="lastReading">Last reading</span><span class="kv-val" id="devLast">--:--:--</span></div>
+          <div class="kv-row"><span class="kv-key" data-kd-t="uptime">Uptime since power-on</span><span class="kv-val" id="devUptime">--</span></div>
+          <div class="kv-row"><span class="kv-key" data-kd-t="batteryLevel">Battery level</span><span class="kv-val" id="devBatPct">--</span></div>
+          <div class="kv-row"><span class="kv-key" data-kd-t="batteryVoltage">Battery voltage</span><span class="kv-val" id="devBatV">--</span></div>
+        </div>
+      </section>
+
+      <section class="kd-card">
+        <div class="cfg-head"><div class="cfg-head-icon"><span data-kd-icon="plug"></span></div><h2 class="kd-card-title" data-kd-t="pinMap">Sensor pin map</h2></div>
+        <table class="pins">
+          <thead><tr><th data-kd-t="sensor">Sensor</th><th data-kd-t="pin">Pin</th></tr></thead>
+          <tbody>
+            <tr><td data-kd-t="pinDht">DHT22 (temperature &amp; humidity)</td><td>GPIO4</td></tr>
+            <tr><td data-kd-t="pinSoil">Soil moisture</td><td>GPIO34</td></tr>
+            <tr><td data-kd-t="pinPh">Soil pH</td><td>GPIO35</td></tr>
+            <tr><td data-kd-t="pinLdr">LDR (light)</td><td>GPIO2</td></tr>
+            <tr><td data-kd-t="pinBattery">Battery voltage</td><td>GPIO33</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <div class="cfg-note"><span data-kd-icon="info"></span><span data-kd-t="readOnlyNote"></span></div>
+  </main>
+</div>
+
+<script src="assets/kd-feed.js"></script>
+<script>
+(function () {
+  var last = null, lastAt = null, status = 'online';
+  var $ = function (id) { return document.getElementById(id); };
+
+  function hhmmss(ms) {
+    var n = new Date(ms);
+    return [n.getHours(), n.getMinutes(), n.getSeconds()].map(function (v) { return String(v).padStart(2, '0'); }).join(':');
+  }
+
+  function render() {
+    var online = status === 'online';
+    $('pageConn').classList.toggle('offline', !online);
+    $('pageConnText').textContent = KD.t(online ? 'online' : 'reconnect');
+    if (!last) return;
+    $('devLast').textContent = hhmmss(lastAt);
+    $('devUptime').textContent = last.uptimeSec != null ? fmtClock(last.uptimeSec) : '--';
+    $('devBatPct').textContent = Math.round(last.batPct) + '%';
+    $('devBatPct').style.color = colorFor('bat', last.batPct);
+    $('devBatV').textContent = (+last.batV).toFixed(2) + ' V';
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    KD.onLang(render);
+    render();
+    KDFeed.start({
+      onReading: function (d, raw) {
+        last = d;
+        var ts = raw && raw.ts ? Date.parse(raw.ts) : NaN;
+        lastAt = isNaN(ts) ? Date.now() : Math.min(ts, Date.now());
+        render();
+      },
+      onStatus: function (s) { status = s; KD.setConn(s); render(); }
+    });
+  });
+})();
+</script>
+</body>
+</html>
