@@ -14,9 +14,9 @@
 // ================================================================
 //  WIFI & SERVER
 // ================================================================
-const char* WIFI_SSID     = "Redmi 13";
+const char* WIFI_SSID     = "Josh";
 const char* WIFI_PASSWORD = "12345678";
-const char* SERVER_URL    = "http://10.99.13.74:8080/api/data";
+const char* SERVER_URL    = "http://10.109.93.156:8080/api/data";
 
 // ================================================================
 //  PINS
@@ -43,7 +43,7 @@ LiquidCrystal_I2C lcd1(0x27, 20, 4);
 int   SOIL_DRY      = 3200;
 int   SOIL_WET      = 1500;
 float PH_SLOPE      = -5.70;
-float PH_OFFSET     =  14.16;
+float PH_OFFSET     =  16.40;   // was 14.16 (read ~3.76) -> shifted +2.24 so the same probe voltage reads ~6.0
 const float R1          = 100000.0;
 const float R2          =  47000.0;
 const float VREF        =       3.3;
