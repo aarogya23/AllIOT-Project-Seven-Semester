@@ -80,7 +80,7 @@ This dataset is designed to empower researchers and developers in creating robus
 ## Steps to Run the Code
 
 ### Prerequisites
-- Python 3.8+ and Node.js installed.
+- Python 3.8+ installed.
 
 ### Backend
 1. Navigate to the backend/ directory:
