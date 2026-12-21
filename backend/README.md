@@ -75,27 +75,6 @@ kushagra3204-Plant-Disease-Monitoring/
 │   ├── train.py
 │   └── model/
 │       └── model_new.tflite
-├── frontend/
-│   ├── .gitignore
-│   ├── public/
-│   │   ├── manifest.json
-│   │   ├── index.html
-│   │   └── robots.txt
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── README.md
-│   └── src/
-│       ├── setupTests.js
-│       ├── index.css
-│       ├── assets/
-│       │   └── index.js
-│       ├── components/
-│       │   └── FileUploader.jsx
-│       ├── App.js
-│       ├── reportWebVitals.js
-│       ├── App.css
-│       ├── App.test.js
-│       └── index.js
 └── README.md
 ```
 
@@ -133,35 +112,8 @@ kushagra3204-Plant-Disease-Monitoring/
    python app.py
    ```
 
-### Frontend
-1. Navigate to the frontend/ directory:
-   ```bash
-   cd frontend
-   ```
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-3. Start the frontend server:
-   ```bash
-   npm start
-   ```
-
-Access the dashboard at http://localhost:3000.
-
 ## Future Scope
 - **Expand the dataset** to include more diverse images and disease types.
 - **Improve model accuracy** by experimenting with different architectures and hyperparameters.
 - **Integrate additional machine learning techniques** for better disease prediction and classification.
 - **Develop a mobile application** for real-time disease diagnosis in the field.
-
-## Collaborators
-We warmly invite researchers, developers, and enthusiasts from around the world to join us in making this project even more impactful. Your unique skills and ideas can help elevate this work to new heights, revolutionizing the field of plant disease detection and sustainable agriculture.
-
-Whether you're contributing code, refining models, expanding datasets, or sharing feedback, your collaboration is invaluable in advancing this mission. Together, we can create a groundbreaking tool that empowers farmers, protects crops, and fosters a healthier planet.
-
-Let’s work together to push the boundaries of innovation and take this remarkable project to extraordinary levels of excellence! Feel free to fork the repository, raise issues, or submit pull requests—we’re excited to collaborate with you!
-## Keywords and Tags
-**Keywords:** Plant Disease Monitoring, CNN, Wheat Disease Dataset, Sustainable Agriculture, Machine Learning, AI in Agriculture, Disease Diagnosis, Real-time Identification, Plant Health, AI in Farming, Deep Learning, Agriculture Technology
-
-**Tags:** #PlantHealth #Agriculture #MachineLearning #CNN #WheatDisease #AI #SustainableAgriculture #DataScience #DeepLearning #SmartFarming #PlantDiseaseAI #WheatHealth #DeepLearningInAg #AIForGood #AgricultureTech #InnovationInFarming #CropProtection #FoodSecurity
