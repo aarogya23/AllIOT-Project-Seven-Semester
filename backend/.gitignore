@@ -1,0 +1,12 @@
+data
+.vercel
+.vercelignore
+env
+# Python virtual environment and caches
+.venv/
+__pycache__/
+*.pyc
+
+# Temporary uploads and per-epoch training checkpoints
+uploads/
+model/WDDModel_resume_epoch_*.keras
