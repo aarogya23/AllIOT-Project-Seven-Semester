@@ -1,0 +1,469 @@
+// ============================================================
+//   Aurix Human Following Trolley — ESP32
+//   IBT-2 Motor Drivers | Async BLE + Ultrasonic steering
+//   Android advertises BLE as "Aurix" via nRF Connect
+//   ESP32 Arduino Core v3.x
+//
+//   FIX 1: steering no longer requires the CENTER sensor to be
+//          valid.
+//   FIX 2: replaced the "pulse-then-always-stop" turn pattern
+//          with a non-blocking motion state machine. Motors are
+//          only touched when the desired direction actually
+//          changes, eliminating the stop-start-stop stutter.
+//          A short non-blocking settle gap is still applied,
+//          but only on genuine L<->R reversals.
+// ============================================================
+
+#include <BLEDevice.h>
+#include <BLEScan.h>
+#include <BLEAdvertisedDevice.h>
+
+// ── Target BLE name ─────────────────────────────────────────
+#define TARGET_NAME  "Aurix"
+
+// ── Ultrasonic pins ─────────────────────────────────────────
+#define L_TRIG  22
+#define L_ECHO  23
+#define C_TRIG  5
+#define C_ECHO  18
+#define R_TRIG  25
+#define R_ECHO  33
+
+// ── IR sensors ──────────────────────────────────────────────
+#define IR_LEFT    32
+#define IR_RIGHT   19
+#define IR_CONFIRM 99999   // ← disabled, was 3 (caused random spinning)
+
+// ── IBT-2 Left motors ───────────────────────────────────────
+#define L_RPWM  26
+#define L_LPWM  27
+
+// ── IBT-2 Right motors ───────────────────────────────────────
+#define R_RPWM  14
+#define R_LPWM  13
+
+// ── LEDs & Buzzer ───────────────────────────────────────────
+#define LED_GREEN  15
+#define LED_RED    16
+#define BUZZER     21
+
+// ── Distance thresholds (cm) ────────────────────────────────
+#define STOP_DIST        20
+#define TOO_CLOSE_DIST   30
+#define MAINTAIN_DIST    40
+#define FOLLOW_DIST      90
+#define FOLLOW_REENTER   70
+#define TURN_THRESHOLD   20
+
+// ── Motor speeds ────────────────────────────────────────────
+#define SPEED        120
+#define TURN_SPEED   150
+#define BACK_SPEED   120
+
+// ── Direction-reversal settle delay (non-blocking) ──────────
+#define REVERSE_SETTLE_DELAY  80
+
+// ── BLE RSSI thresholds ─────────────────────────────────────
+#define RSSI_LOST       -92
+#define RSSI_TOO_CLOSE  -45
+
+// ── BLE scan ────────────────────────────────────────────────
+#define BLE_SCAN_TIME  1
+
+// ── PWM ─────────────────────────────────────────────────────
+#define PWM_FREQ  1000
+#define PWM_BITS  8
+
+// ── Timing ──────────────────────────────────────────────────
+#define PRINT_INTERVAL  300
+#define BUZZER_DURATION 150
+
+// ── Missed scan limit ───────────────────────────────────────
+#define MAX_MISSED_SCANS 5
+
+// ── Debug: set to 1 to print steering decisions every cycle ─
+#define STEER_DEBUG 1
+
+// ============================================================
+//   Globals
+// ============================================================
+BLEScan* pBLEScan;
+volatile int  lastRSSI      = -100;
+volatile bool targetFound   = false;
+volatile bool targetPresent = false;
+bool bleScanning = false;
+
+bool wasObstacle = false;
+bool wasLost     = false;
+bool wasOOR      = false;
+bool buzzerOn    = false;
+
+int  irLeftCount  = 0;
+int  irRightCount = 0;
+int  missedScans  = 0;
+
+unsigned long lastPrintTime   = 0;
+unsigned long buzzerStartTime = 0;
+
+// ── Motion state machine ─────────────────────────────────────
+enum MotionState { STOPPED, MOVING_FORWARD, MOVING_LEFT, MOVING_RIGHT, MOVING_BACKWARD, SETTLING };
+MotionState currentMotion = STOPPED;
+MotionState pendingMotion = STOPPED;
+unsigned long settleUntil = 0;
+
+// ============================================================
+//   BLE Callback
+// ============================================================
+class MyAdvertisedDeviceCallbacks : public BLEAdvertisedDeviceCallbacks {
+  void onResult(BLEAdvertisedDevice advertisedDevice) {
+    if (advertisedDevice.haveName()) {
+      String name = advertisedDevice.getName().c_str();
+      if (name == TARGET_NAME) {
+        lastRSSI    = advertisedDevice.getRSSI();
+        targetFound = true;
+        Serial.print("Aurix found! RSSI: ");
+        Serial.println(lastRSSI);
+      }
+    }
+  }
+};
+
+// ============================================================
+//   BLE scan complete callback
+// ============================================================
+void onScanComplete(BLEScanResults results) {
+  if (!targetFound) {
+    missedScans++;
+  } else {
+    missedScans   = 0;
+    targetPresent = true;
+  }
+
+  if (missedScans >= MAX_MISSED_SCANS) {
+    lastRSSI      = -100;
+    targetPresent = false;
+    missedScans   = 0;
+    Serial.println("BLE >> Target lost after missed scans");
+  }
+
+  pBLEScan->clearResults();
+  targetFound = false;
+  bleScanning = false;
+}
+
+// ============================================================
+//   LED helpers
+// ============================================================
+void ledGreen() { digitalWrite(LED_GREEN, HIGH); digitalWrite(LED_RED, LOW);  }
+void ledRed()   { digitalWrite(LED_GREEN, LOW);  digitalWrite(LED_RED, HIGH); }
+void ledOff()   { digitalWrite(LED_GREEN, LOW);  digitalWrite(LED_RED, LOW);  }
+
+// ============================================================
+//   Non-blocking buzzer
+// ============================================================
+void startBuzzer() {
+  digitalWrite(BUZZER, HIGH);
+  buzzerOn        = true;
+  buzzerStartTime = millis();
+}
+
+void tickBuzzer() {
+  if (buzzerOn && (millis() - buzzerStartTime >= BUZZER_DURATION)) {
+    digitalWrite(BUZZER, LOW);
+    buzzerOn = false;
+  }
+}
+
+void silenceBuzzer() {
+  digitalWrite(BUZZER, LOW);
+  buzzerOn = false;
+}
+
+// ============================================================
+//   Ultrasonic
+// ============================================================
+int getDistance(int trig, int echo) {
+  digitalWrite(trig, LOW);
+  delayMicroseconds(2);
+  digitalWrite(trig, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trig, LOW);
+  long d = pulseIn(echo, HIGH, 35000);
+  if (d == 0) return 999;
+  int dist = d / 58;
+  if (dist < 3) return 999;
+  return dist;
+}
+
+// ============================================================
+//   Motors (raw pin control — called only by setMotion)
+// ============================================================
+void moveForward() {
+  ledcWrite(L_RPWM, SPEED); ledcWrite(L_LPWM, 0);
+  ledcWrite(R_RPWM, SPEED); ledcWrite(R_LPWM, 0);
+}
+
+void moveBackward() {
+  ledcWrite(L_RPWM, 0); ledcWrite(L_LPWM, BACK_SPEED);
+  ledcWrite(R_RPWM, 0); ledcWrite(R_LPWM, BACK_SPEED);
+}
+
+void turnLeft() {
+  ledcWrite(L_RPWM, 0);          ledcWrite(L_LPWM, TURN_SPEED);
+  ledcWrite(R_RPWM, TURN_SPEED); ledcWrite(R_LPWM, 0);
+}
+
+void turnRight() {
+  ledcWrite(L_RPWM, TURN_SPEED); ledcWrite(L_LPWM, 0);
+  ledcWrite(R_RPWM, 0);          ledcWrite(R_LPWM, TURN_SPEED);
+}
+
+void stopMotors() {
+  ledcWrite(L_RPWM, 0); ledcWrite(L_LPWM, 0);
+  ledcWrite(R_RPWM, 0); ledcWrite(R_LPWM, 0);
+}
+
+// ============================================================
+//   Motion state machine — the actual fix
+// ============================================================
+void setMotion(MotionState desired) {
+  if (currentMotion == desired) return;   // no change -> don't touch the motors
+
+  bool isReversal = (currentMotion == MOVING_LEFT  && desired == MOVING_RIGHT) ||
+                     (currentMotion == MOVING_RIGHT && desired == MOVING_LEFT);
+
+  if (isReversal) {
+    stopMotors();
+    pendingMotion = desired;
+    settleUntil   = millis() + REVERSE_SETTLE_DELAY;
+    currentMotion = SETTLING;
+    return;
+  }
+
+  switch (desired) {
+    case MOVING_FORWARD:  moveForward();  break;
+    case MOVING_LEFT:     turnLeft();     break;
+    case MOVING_RIGHT:    turnRight();    break;
+    case MOVING_BACKWARD: moveBackward(); break;
+    case STOPPED:         stopMotors();   break;
+    default: break;
+  }
+  currentMotion = desired;
+}
+
+void resolveSettle() {
+  if (currentMotion == SETTLING && millis() >= settleUntil) {
+    switch (pendingMotion) {
+      case MOVING_LEFT:  turnLeft();  break;
+      case MOVING_RIGHT: turnRight(); break;
+      default:           stopMotors(); break;
+    }
+    currentMotion = pendingMotion;
+  }
+}
+
+// ============================================================
+//   Setup
+// ============================================================
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(L_TRIG, OUTPUT); pinMode(L_ECHO, INPUT);
+  pinMode(C_TRIG, OUTPUT); pinMode(C_ECHO, INPUT);
+  pinMode(R_TRIG, OUTPUT); pinMode(R_ECHO, INPUT);
+  pinMode(IR_LEFT,   INPUT);
+  pinMode(IR_RIGHT,  INPUT);
+  pinMode(LED_GREEN, OUTPUT);
+  pinMode(LED_RED,   OUTPUT);
+  pinMode(BUZZER,    OUTPUT);
+  ledOff();
+  silenceBuzzer();
+
+  ledcAttach(L_RPWM, PWM_FREQ, PWM_BITS);
+  ledcAttach(L_LPWM, PWM_FREQ, PWM_BITS);
+  ledcAttach(R_RPWM, PWM_FREQ, PWM_BITS);
+  ledcAttach(R_LPWM, PWM_FREQ, PWM_BITS);
+  stopMotors();
+
+  BLEDevice::init("FollowBot");
+  pBLEScan = BLEDevice::getScan();
+  pBLEScan->setAdvertisedDeviceCallbacks(new MyAdvertisedDeviceCallbacks());
+  pBLEScan->setActiveScan(true);
+  pBLEScan->setInterval(100);
+  pBLEScan->setWindow(90);
+
+  for (int i = 0; i < 3; i++) {
+    ledGreen(); delay(200);
+    ledOff();   delay(200);
+  }
+  startBuzzer(); delay(100); silenceBuzzer();
+  delay(100);
+  startBuzzer(); delay(100); silenceBuzzer();
+  ledOff();
+
+  pBLEScan->start(BLE_SCAN_TIME, onScanComplete, false);
+  bleScanning = true;
+
+  Serial.println("Aurix Ready — waiting for BLE...");
+}
+
+// ============================================================
+//   Loop
+// ============================================================
+void loop() {
+
+  tickBuzzer();
+  resolveSettle();   // non-blocking: apply a pending reversal once the gap has elapsed
+
+  if (!bleScanning) {
+    pBLEScan->start(BLE_SCAN_TIME, onScanComplete, false);
+    bleScanning = true;
+  }
+
+  int leftDist   = getDistance(L_TRIG, L_ECHO);
+  int centerDist = getDistance(C_TRIG, C_ECHO);
+  int rightDist  = getDistance(R_TRIG, R_ECHO);
+
+  bool leftOk   = (leftDist   > 3 && leftDist   < 500);
+  bool centerOk = (centerDist > 3 && centerDist < 500);
+  bool rightOk  = (rightDist  > 3 && rightDist  < 500);
+
+  bool irLeftRaw  = digitalRead(IR_LEFT)  == LOW;
+  bool irRightRaw = digitalRead(IR_RIGHT) == LOW;
+  if (irLeftRaw)  irLeftCount++;  else irLeftCount  = 0;
+  if (irRightRaw) irRightCount++; else irRightCount = 0;
+  bool irLeft  = irLeftCount  >= IR_CONFIRM;
+  bool irRight = irRightCount >= IR_CONFIRM;
+
+  unsigned long now = millis();
+  if (now - lastPrintTime >= PRINT_INTERVAL) {
+    lastPrintTime = now;
+    Serial.print("L:"); Serial.print(leftDist);
+    Serial.print(" C:"); Serial.print(centerDist);
+    Serial.print(" R:"); Serial.print(rightDist);
+    Serial.print(" | RSSI:"); Serial.print(lastRSSI);
+    Serial.print(" | Present:"); Serial.println(targetPresent ? "YES" : "NO");
+  }
+
+  // ── [1] BLE LOST ─────────────────────────────────────────
+  if (!targetPresent || lastRSSI <= RSSI_LOST) {
+    ledRed();
+    if (!wasLost) { startBuzzer(); Serial.println("BLE >> LOST — MOTORS OFF"); }
+    wasLost = true; wasObstacle = false; wasOOR = false;
+    setMotion(STOPPED); return;
+  }
+  wasLost = false;
+
+  // ── [2] EMERGENCY STOP ───────────────────────────────────
+  if ((centerOk && centerDist < STOP_DIST) ||
+      (leftOk   && leftDist   < STOP_DIST) ||
+      (rightOk  && rightDist  < STOP_DIST)) {
+    ledRed();
+    if (!wasObstacle) { startBuzzer(); Serial.println("SAFETY >> EMERGENCY STOP"); }
+    wasObstacle = true; wasOOR = false;
+    setMotion(STOPPED); return;
+  }
+
+  // ── [3] TOO CLOSE — BACK UP ──────────────────────────────
+  if (centerOk && centerDist < TOO_CLOSE_DIST) {
+    ledRed();
+    if (!wasObstacle) { startBuzzer(); Serial.println("SAFETY >> BACKING UP"); }
+    wasObstacle = true; wasOOR = false;
+    moveBackward(); delay(300); stopMotors();
+    currentMotion = STOPPED;
+    return;
+  }
+  wasObstacle = false;
+
+  // ── [4] RSSI TOO STRONG — HOLD ───────────────────────────
+  if (lastRSSI > RSSI_TOO_CLOSE) {
+    ledOff(); silenceBuzzer(); wasOOR = false;
+    setMotion(STOPPED);
+    Serial.println("BLE >> VERY CLOSE — HOLD"); return;
+  }
+
+  // ── [5] IR OVERRIDE (disabled) ───────────────────────────
+  if (irLeft && !irRight) {
+    ledGreen(); Serial.println("IR >> TURN LEFT");
+    setMotion(MOVING_LEFT); return;
+  }
+  if (irRight && !irLeft) {
+    ledGreen(); Serial.println("IR >> TURN RIGHT");
+    setMotion(MOVING_RIGHT); return;
+  }
+
+  // ── [6] NO SENSOR READINGS — SEARCH ─────────────────────
+  if (!centerOk && !leftOk && !rightOk) {
+    ledGreen(); silenceBuzzer();
+    setMotion(MOVING_FORWARD);
+    Serial.println("STEER >> SEARCHING"); return;
+  }
+
+  // ── Best available distance ──────────────────────────────
+  int bestDist = 999;
+  if (centerOk)               bestDist = centerDist;
+  else if (leftOk && rightOk) bestDist = min(leftDist, rightDist);
+  else if (leftOk)            bestDist = leftDist;
+  else if (rightOk)           bestDist = rightDist;
+
+  // ── [7] OUT OF RANGE ─────────────────────────────────────
+  if (wasOOR) {
+    if (bestDist > FOLLOW_REENTER) {
+      ledRed(); startBuzzer(); setMotion(STOPPED);
+      Serial.println("STEER >> OUT OF RANGE"); return;
+    }
+    wasOOR = false;
+  } else {
+    if (bestDist > FOLLOW_DIST) {
+      ledRed(); startBuzzer(); wasOOR = true;
+      setMotion(STOPPED);
+      Serial.println("STEER >> OUT OF RANGE"); return;
+    }
+  }
+
+  // ── [8] MAINTAIN DISTANCE ────────────────────────────────
+  if (centerOk && centerDist < MAINTAIN_DIST) {
+    ledGreen(); silenceBuzzer();
+    setMotion(STOPPED);
+    Serial.println("STEER >> MAINTAIN DISTANCE"); return;
+  }
+
+  // ── [9] FOLLOWING / STEERING ──────────────────────────────
+  ledGreen(); silenceBuzzer();
+
+  bool leftMuchCloser  = false;
+  bool rightMuchCloser = false;
+
+  if (centerOk) {
+    if (leftOk  && (centerDist - leftDist)  > TURN_THRESHOLD) leftMuchCloser  = true;
+    if (rightOk && (centerDist - rightDist) > TURN_THRESHOLD) rightMuchCloser = true;
+  }
+  else if (leftOk && rightOk) {
+    if      ((rightDist - leftDist) > TURN_THRESHOLD) leftMuchCloser  = true;
+    else if ((leftDist - rightDist) > TURN_THRESHOLD) rightMuchCloser = true;
+  }
+  else if (leftOk) {
+    leftMuchCloser = true;
+  }
+  else if (rightOk) {
+    rightMuchCloser = true;
+  }
+
+#if STEER_DEBUG
+  Serial.print("DBG ok[L/C/R]:");
+  Serial.print(leftOk); Serial.print(centerOk); Serial.print(rightOk);
+  Serial.print(" turnL:"); Serial.print(leftMuchCloser);
+  Serial.print(" turnR:"); Serial.println(rightMuchCloser);
+#endif
+
+  if (leftMuchCloser && !rightMuchCloser) {
+    Serial.println("STEER >> TURN LEFT");
+    setMotion(MOVING_LEFT);
+  } else if (rightMuchCloser && !leftMuchCloser) {
+    Serial.println("STEER >> TURN RIGHT");
+    setMotion(MOVING_RIGHT);
+  } else {
+    Serial.println("STEER >> FORWARD");
+    setMotion(MOVING_FORWARD);
+  }
+}
